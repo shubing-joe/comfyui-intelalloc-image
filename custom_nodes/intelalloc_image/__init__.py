@@ -14,12 +14,14 @@ import re
 _image_api = importlib.import_module(".image_api", __name__)
 _DailyLimitError = _image_api.DailyLimitError
 _explain_http = _image_api.explain_http
+_fit_image_to_size = _image_api.fit_image_to_size
 _pils_to_tensor = _image_api.pils_to_tensor
 _post_json = _image_api.post_json
 _post_multipart = _image_api.post_multipart
 _read_image_response = _image_api.read_image_response
 _read_streamed = _image_api.read_streamed
 _tensor_to_pils = _image_api.tensor_to_pils
+_white_key_to_alpha = _image_api.white_key_to_alpha
 
 CONFIG_PATH = os.path.expanduser("~/.codex/intelalloc-image/config.json")
 
@@ -28,6 +30,8 @@ RESOLUTIONS = ["1K", "2K", "4K", "自定义"]
 QUALITIES = ["low", "medium", "high"]
 BACKGROUNDS = ["auto", "transparent", "opaque"]
 MODES = ["生成/编辑(自动)", "放大", "去背景"]
+SIZE_FIXES = ["裁切+缩放到请求尺寸", "不处理"]
+ALPHA_FROM_WHITE = ["关", "开"]
 RATIO_RESOLUTION_SIZES = {
     "21:9": {"1K": "1536x658", "2K": "2048x878", "4K": "3840x1646"},
     "16:9": {"1K": "1536x864", "2K": "2048x1152", "4K": "3840x2160"},
@@ -92,19 +96,21 @@ class IntelallocImageGen:
                 "background": (BACKGROUNDS, {"default": "auto"}),
                 "n": ("INT", {"default": 1, "min": 1, "max": 4}),
                 "mode": (MODES, {"default": "生成/编辑(自动)"}),
+                "size_fix": (SIZE_FIXES, {"default": "裁切+缩放到请求尺寸"}),
+                "alpha_from_white": (ALPHA_FROM_WHITE, {"default": "关"}),
             },
             "optional": {
                 "image": ("IMAGE",),
             },
         }
 
-    RETURN_TYPES = ("IMAGE", "STRING", "STRING")
-    RETURN_NAMES = ("image", "revised_prompt", "info")
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "MASK")
+    RETURN_NAMES = ("image", "revised_prompt", "info", "mask")
     FUNCTION = "run"
     CATEGORY = "api/intelalloc"
     DESCRIPTION = (
         "支持生成/自动编辑、放大和去背景；参考图批次最多 16 张。服务端不支持真透明，"
-        "去背景为白底替代方案。尺寸为建议性，actual 以 info 输出为准。"
+        "去背景为白底替代方案。白底转透明是近似方案，白色主体慎用。"
     )
 
     def run(
@@ -117,6 +123,8 @@ class IntelallocImageGen:
         background,
         n,
         mode,
+        size_fix,
+        alpha_from_white,
         image=None,
     ):
         prompt = prompt.strip()
@@ -146,7 +154,6 @@ class IntelallocImageGen:
         scalar = {
             "model": cfg["model"],
             "prompt": prompt,
-            "n": 1,
             "size": requested_size,
             "quality": quality,
             "output_format": OUTPUT_FORMAT,
@@ -170,12 +177,27 @@ class IntelallocImageGen:
                     _post_multipart(cfg["edits_endpoint"], scalar, pils, cfg)
                 )
 
+        actual_sizes = [output.size for output in pil_outputs]
+        size_fix_enabled = size_fix == "裁切+缩放到请求尺寸"
+        if size_fix_enabled and requested_size != "auto":
+            target_size = tuple(int(value) for value in requested_size.split("x"))
+            pil_outputs = [
+                _fit_image_to_size(output, target_size) for output in pil_outputs
+            ]
+
+        alpha_enabled = mode == "去背景" and alpha_from_white == "开"
+        if alpha_enabled:
+            pil_outputs = [_white_key_to_alpha(output) for output in pil_outputs]
+
+        image_tensor = _pils_to_tensor(pil_outputs)
+        mask = image_tensor[:, :, :, 3] if alpha_enabled else image_tensor.new_zeros(image_tensor.shape[:3])
         info = "\n".join(
-            f"requested={requested_size} actual={output.width}x{output.height} "
-            f"mode={mode} size_hint=advisory"
-            for output in pil_outputs
+            f"requested={requested_size} actual_in={actual_width}x{actual_height} "
+            f"final={output.width}x{output.height} mode={mode} "
+            f"size_fix={'on' if size_fix_enabled else 'off'}"
+            for (actual_width, actual_height), output in zip(actual_sizes, pil_outputs)
         )
-        return (_pils_to_tensor(pil_outputs), "", info)
+        return (image_tensor, "", info, mask)
 
 
 NODE_CLASS_MAPPINGS = {

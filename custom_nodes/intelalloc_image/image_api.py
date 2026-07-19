@@ -12,7 +12,7 @@ import uuid
 
 import numpy as np
 import torch
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 MAX_RETRY_COUNT = 2
 TIMEOUT = 60 * 60
@@ -20,6 +20,7 @@ RETRYABLE_HTTP = {408, 409, 425, 500, 503, 504, 524}
 UPLOAD_OPTIMIZE_MAX_EDGE = 2048
 UPLOAD_OPTIMIZE_JPEG_QUALITY = 85
 UPLOAD_OPTIMIZE_MIN_BYTES = 512 * 1024
+WHITE_KEY_THRESHOLD = 240
 
 
 class DailyLimitError(RuntimeError):
@@ -326,6 +327,30 @@ def tensor_to_pils(image_tensor):
         array = (image.cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
         images.append(Image.fromarray(array))
     return images
+
+
+def fit_image_to_size(image, size):
+    if image.size == size:
+        return image
+    return ImageOps.fit(
+        image,
+        size,
+        method=Image.Resampling.LANCZOS,
+        centering=(0.5, 0.5),
+    )
+
+
+def white_key_to_alpha(image):
+    rgb = image.convert("RGB")
+    hsv = np.asarray(rgb.convert("HSV"))
+    white = (hsv[:, :, 2] > WHITE_KEY_THRESHOLD) & (
+        hsv[:, :, 1] < 255 - WHITE_KEY_THRESHOLD
+    )
+    alpha = Image.fromarray(np.where(white, 0, 255).astype(np.uint8))
+    alpha = alpha.filter(ImageFilter.GaussianBlur(radius=1))
+    output = rgb.convert("RGBA")
+    output.putalpha(alpha)
+    return output
 
 
 def pils_to_tensor(pil_images):

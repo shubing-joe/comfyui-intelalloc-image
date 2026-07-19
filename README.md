@@ -8,7 +8,7 @@ ComfyUI custom nodes for the IntelAlloc relay (`backend.intelalloc.com`) — gen
 
 | Node | What it does |
 |---|---|
-| **Intelalloc Image (gpt-image-2)** | Text-to-image; connect an `IMAGE` input (batch = up to 16 reference images) to switch to the edits endpoint. Modes: 生成/编辑(自动) · 放大 (upscale via edits) · 去背景 (white-background substitute). Ratio × Resolution size control plus `custom_size`. `info` output reports requested vs actual dimensions. |
+| **Intelalloc Image (gpt-image-2)** | Text-to-image; connect an `IMAGE` input (batch = up to 16 reference images) to switch to the edits endpoint. Modes: 生成/编辑(自动) · 放大 (upscale via edits) · 去背景 (white-background substitute). Ratio × Resolution size control plus `custom_size`. `size_fix` (default on) center-crops + resizes to the exact requested dimensions client-side; `alpha_from_white` optionally converts the white background to an RGBA + MASK output; `info` output reports requested vs incoming vs final dimensions. |
 | **Intelalloc LLM (relay)** | Chat with relay models (`gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-5.5`, `gpt-5.4`) — ships with an image-prompt art-director system prompt; clear it for raw chat. |
 | **Kimi K3 Prompt Designer** | Turns a rough brief into a polished image prompt via Kimi K3 (`api.kimi.com/coding/v1`), with style presets (minimalist-monochrome / dark-terminal-cockpit / editorial-paper). OAuth token auto-refreshes. |
 | **Intelalloc Quota Check** | Reads `/v1/usage` and reports quota, today's spend, per-model breakdown. Works even while generation endpoints are daily-capped. |
@@ -45,9 +45,9 @@ Import via the Workflows sidebar in the ComfyUI frontend.
 
 ## Hard-won API facts (read before debugging)
 
-- **Sizes are advisory.** The server may return different dimensions than requested (even for documented sizes). Trust the node's `info` output, not the request.
+- **Sizes are advisory server-side, exact client-side.** The server may return different dimensions than requested; the node's `size_fix` (on by default) center-crops and resizes to the exact requested size, and `info` shows `requested / actual_in / final`. Turn `size_fix` off to keep the model-native framing.
 - **Undocumented sizes silently fall back** to ~1254×1254. Reliable sizes: `1024x1024, 1536x1024, 1024x1536, 2048x1152, 1152x2048, 2048x2048, 3840x2160, 2160x3840`.
-- **True transparency is unsupported** (`background: transparent` → HTTP 400). 去背景 mode is a prompt-driven white-background substitute.
+- **True transparency is unsupported** (`background: transparent` → HTTP 400). 去背景 mode is a prompt-driven white-background substitute; the optional `alpha_from_white` widget then keys the white background into a real alpha channel + MASK (approximate — avoid for white subjects).
 - **HTTP 429 `USAGE_LIMIT_EXCEEDED`** = per-key daily cap, resets next day. The nodes automatically fail over through the `api_keys` list (last-known-good key first), so multiple keys pool their daily allowances; the error is only raised when every key is capped. `/v1/usage` stays available (use the Quota Check node).
 - Responses may be JSON or SSE (`text/event-stream` with `:` heartbeat lines and partial-image events); this pack parses both and returns final images only.
 - No dedicated upscale / background-removal endpoints exist — both are prompt/params over the standard generations/edits endpoints.
