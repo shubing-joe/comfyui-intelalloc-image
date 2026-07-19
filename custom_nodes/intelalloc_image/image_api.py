@@ -30,9 +30,9 @@ class ImageResponseError(RuntimeError):
     pass
 
 
-def auth_headers(cfg, extra=None):
+def auth_headers(cfg, extra=None, key=None):
     headers = {
-        "Authorization": "Bearer " + cfg["api_key"],
+        "Authorization": "Bearer " + (key or cfg["api_key"]),
         "User-Agent": cfg["user_agent"],
         "Accept": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -40,6 +40,59 @@ def auth_headers(cfg, extra=None):
     if extra:
         headers.update(extra)
     return headers
+
+
+# ---------- multi-key failover (per-key daily cap on the relay) ----------
+
+KEY_CURSOR_PATH = os.path.expanduser("~/.codex/intelalloc-image/.key_cursor")
+
+
+def _keys(cfg):
+    keys = [k for k in (cfg.get("api_keys") or []) if isinstance(k, str) and k]
+    if not keys and cfg.get("api_key"):
+        keys = [cfg["api_key"]]
+    return keys
+
+
+def _read_cursor(n):
+    try:
+        with open(KEY_CURSOR_PATH, "r", encoding="utf-8") as f:
+            return int(f.read().strip()) % max(n, 1)
+    except Exception:
+        return 0
+
+
+def _write_cursor(i):
+    try:
+        with open(KEY_CURSOR_PATH, "w", encoding="utf-8") as f:
+            f.write(str(i))
+    except OSError:
+        pass
+
+
+def with_key_rotation(cfg, fn):
+    """Run fn(api_key), failing over to the next key on DailyLimitError.
+
+    Starts from the last-known-good key (persisted cursor), tries each key at
+    most once, and only raises when every key is daily-capped.
+    """
+    keys = _keys(cfg)
+    if not keys:
+        raise RuntimeError("intelalloc config 缺少 api_key / api_keys")
+    start = _read_cursor(len(keys))
+    last_exc = None
+    for step in range(len(keys)):
+        idx = (start + step) % len(keys)
+        try:
+            result = fn(keys[idx])
+            _write_cursor(idx)
+            return result
+        except DailyLimitError as exc:
+            last_exc = exc
+    raise DailyLimitError(
+        f"全部 {len(keys)} 个 key 的当日限额均已用完，次日重置后自动恢复，"
+        "或联系中转站管理员提高当日限额。"
+    ) from last_exc
 
 
 def explain_http(error):
@@ -214,13 +267,18 @@ def _optimize_upload(pil_image, force):
 
 
 def post_json(url, payload, cfg):
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=auth_headers(cfg, {"Content-Type": "application/json; charset=utf-8"}),
-        method="POST",
-    )
-    return _with_retries(lambda: _send(request))
+    def attempt(key):
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=auth_headers(
+                cfg, {"Content-Type": "application/json; charset=utf-8"}, key=key
+            ),
+            method="POST",
+        )
+        return _with_retries(lambda: _send(request))
+
+    return with_key_rotation(cfg, attempt)
 
 
 def post_multipart(url, fields, pil_images, cfg):
@@ -245,15 +303,21 @@ def post_multipart(url, fields, pil_images, cfg):
         )
         parts.extend((data, b"\r\n"))
     parts.append(("--" + boundary + "--\r\n").encode("utf-8"))
-    request = urllib.request.Request(
-        url,
-        data=b"".join(parts),
-        headers=auth_headers(
-            cfg, {"Content-Type": f"multipart/form-data; boundary={boundary}"}
-        ),
-        method="POST",
-    )
-    return _with_retries(lambda: _send(request))
+
+    def attempt(key):
+        request = urllib.request.Request(
+            url,
+            data=b"".join(parts),
+            headers=auth_headers(
+                cfg,
+                {"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                key=key,
+            ),
+            method="POST",
+        )
+        return _with_retries(lambda: _send(request))
+
+    return with_key_rotation(cfg, attempt)
 
 
 def tensor_to_pils(image_tensor):
@@ -265,12 +329,23 @@ def tensor_to_pils(image_tensor):
 
 
 def pils_to_tensor(pil_images):
+    mode = (
+        "RGBA"
+        if any(
+            "A" in image.getbands() or "transparency" in image.info
+            for image in pil_images
+        )
+        else "RGB"
+    )
+    size = pil_images[0].size
+    fill = (0, 0, 0, 0) if mode == "RGBA" else (255, 255, 255)
     arrays = [
         np.asarray(
-            image.convert(
-                "RGBA"
-                if "A" in image.getbands() or "transparency" in image.info
-                else "RGB"
+            ImageOps.pad(
+                image.convert(mode),
+                size,
+                method=Image.Resampling.LANCZOS,
+                color=fill,
             ),
             dtype=np.float32,
         )

@@ -26,7 +26,8 @@ ComfyUI custom nodes for the IntelAlloc relay (`backend.intelalloc.com`) — gen
   "default_size": "2048x1152",
   "default_quality": "medium",
   "user_agent": "codex_cli_rs/0.77.0 (Linux; x86_64) Terminal",
-  "api_key": "<your-intelalloc-key>"
+  "api_key": "<your-intelalloc-key>",
+  "api_keys": ["<key-1>", "<key-2>"]
 }
 ```
 
@@ -47,7 +48,7 @@ Import via the Workflows sidebar in the ComfyUI frontend.
 - **Sizes are advisory.** The server may return different dimensions than requested (even for documented sizes). Trust the node's `info` output, not the request.
 - **Undocumented sizes silently fall back** to ~1254×1254. Reliable sizes: `1024x1024, 1536x1024, 1024x1536, 2048x1152, 1152x2048, 2048x2048, 3840x2160, 2160x3840`.
 - **True transparency is unsupported** (`background: transparent` → HTTP 400). 去背景 mode is a prompt-driven white-background substitute.
-- **HTTP 429 `USAGE_LIMIT_EXCEEDED`** = per-key daily cap, resets next day. `/v1/usage` stays available (use the Quota Check node).
+- **HTTP 429 `USAGE_LIMIT_EXCEEDED`** = per-key daily cap, resets next day. The nodes automatically fail over through the `api_keys` list (last-known-good key first), so multiple keys pool their daily allowances; the error is only raised when every key is capped. `/v1/usage` stays available (use the Quota Check node).
 - Responses may be JSON or SSE (`text/event-stream` with `:` heartbeat lines and partial-image events); this pack parses both and returns final images only.
 - No dedicated upscale / background-removal endpoints exist — both are prompt/params over the standard generations/edits endpoints.
 
