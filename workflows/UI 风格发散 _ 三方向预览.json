@@ -1,0 +1,194 @@
+{
+  "id": "a1b2c3d4-1111-4e22-8f33-9d0e5f6a7b01",
+  "revision": 0,
+  "last_node_id": 11,
+  "last_link_id": 9,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "PrimitiveNode",
+      "pos": [20, 300],
+      "size": [360, 160],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {"name": "STRING", "type": "STRING", "links": [1, 2, 3]}
+      ],
+      "properties": {"Node name for S&R": "PrimitiveNode"},
+      "widgets_values": ["在这里写设计 brief，例如：TitanOption 营销落地页 hero，现代金融感，建筑线条感"]
+    },
+    {
+      "id": 2,
+      "type": "KimiK3PromptDesigner",
+      "pos": [460, 40],
+      "size": [360, 130],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {"name": "brief", "type": "STRING", "widget": {"name": "brief"}, "link": 1}
+      ],
+      "outputs": [
+        {"name": "image_prompt", "type": "STRING", "links": [4]}
+      ],
+      "properties": {"Node name for S&R": "KimiK3PromptDesigner"},
+      "widgets_values": ["", "minimalist-monochrome"]
+    },
+    {
+      "id": 3,
+      "type": "KimiK3PromptDesigner",
+      "pos": [460, 300],
+      "size": [360, 130],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {"name": "brief", "type": "STRING", "widget": {"name": "brief"}, "link": 2}
+      ],
+      "outputs": [
+        {"name": "image_prompt", "type": "STRING", "links": [5]}
+      ],
+      "properties": {"Node name for S&R": "KimiK3PromptDesigner"},
+      "widgets_values": ["", "dark-terminal-cockpit"]
+    },
+    {
+      "id": 4,
+      "type": "KimiK3PromptDesigner",
+      "pos": [460, 560],
+      "size": [360, 130],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {"name": "brief", "type": "STRING", "widget": {"name": "brief"}, "link": 3}
+      ],
+      "outputs": [
+        {"name": "image_prompt", "type": "STRING", "links": [6]}
+      ],
+      "properties": {"Node name for S&R": "KimiK3PromptDesigner"},
+      "widgets_values": ["", "editorial-paper"]
+    },
+    {
+      "id": 5,
+      "type": "IntelallocImageGen",
+      "pos": [900, 20],
+      "size": [340, 300],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {"name": "image", "type": "IMAGE", "link": null},
+        {"name": "prompt", "type": "STRING", "widget": {"name": "prompt"}, "link": 4}
+      ],
+      "outputs": [
+        {"name": "image", "type": "IMAGE", "links": [7]},
+        {"name": "revised_prompt", "type": "STRING", "links": null},
+        {"name": "info", "type": "STRING", "links": null}
+      ],
+      "properties": {"Node name for S&R": "IntelallocImageGen"},
+      "widgets_values": ["", "16:9", "2K", "2048x1152", "low", "auto", 1, "生成/编辑(自动)"]
+    },
+    {
+      "id": 6,
+      "type": "IntelallocImageGen",
+      "pos": [900, 290],
+      "size": [340, 300],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {"name": "image", "type": "IMAGE", "link": null},
+        {"name": "prompt", "type": "STRING", "widget": {"name": "prompt"}, "link": 5}
+      ],
+      "outputs": [
+        {"name": "image", "type": "IMAGE", "links": [8]},
+        {"name": "revised_prompt", "type": "STRING", "links": null},
+        {"name": "info", "type": "STRING", "links": null}
+      ],
+      "properties": {"Node name for S&R": "IntelallocImageGen"},
+      "widgets_values": ["", "16:9", "2K", "2048x1152", "low", "auto", 1, "生成/编辑(自动)"]
+    },
+    {
+      "id": 7,
+      "type": "IntelallocImageGen",
+      "pos": [900, 550],
+      "size": [340, 300],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {"name": "image", "type": "IMAGE", "link": null},
+        {"name": "prompt", "type": "STRING", "widget": {"name": "prompt"}, "link": 6}
+      ],
+      "outputs": [
+        {"name": "image", "type": "IMAGE", "links": [9]},
+        {"name": "revised_prompt", "type": "STRING", "links": null},
+        {"name": "info", "type": "STRING", "links": null}
+      ],
+      "properties": {"Node name for S&R": "IntelallocImageGen"},
+      "widgets_values": ["", "16:9", "2K", "2048x1152", "low", "auto", 1, "生成/编辑(自动)"]
+    },
+    {
+      "id": 8,
+      "type": "PreviewImage",
+      "pos": [1320, 20],
+      "size": [420, 280],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {"name": "images", "type": "IMAGE", "link": 7}
+      ],
+      "outputs": [],
+      "properties": {"Node name for S&R": "PreviewImage"},
+      "title": "方向A 黑白编辑风"
+    },
+    {
+      "id": 9,
+      "type": "PreviewImage",
+      "pos": [1320, 330],
+      "size": [420, 280],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {"name": "images", "type": "IMAGE", "link": 8}
+      ],
+      "outputs": [],
+      "properties": {"Node name for S&R": "PreviewImage"},
+      "title": "方向B 深色驾驶舱"
+    },
+    {
+      "id": 10,
+      "type": "PreviewImage",
+      "pos": [1320, 640],
+      "size": [420, 280],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {"name": "images", "type": "IMAGE", "link": 9}
+      ],
+      "outputs": [],
+      "properties": {"Node name for S&R": "PreviewImage"},
+      "title": "方向C 暖纸编辑风"
+    }
+  ],
+  "links": [
+    [1, 1, 0, 2, 0, "STRING"],
+    [2, 1, 0, 3, 0, "STRING"],
+    [3, 1, 0, 4, 0, "STRING"],
+    [4, 2, 0, 5, 1, "STRING"],
+    [5, 3, 0, 6, 1, "STRING"],
+    [6, 4, 0, 7, 1, "STRING"],
+    [7, 5, 0, 8, 0, "IMAGE"],
+    [8, 6, 0, 9, 0, "IMAGE"],
+    [9, 7, 0, 10, 0, "IMAGE"]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {"ds": {"scale": 0.75, "offset": [80, 0]}},
+  "version": 0.4
+}
